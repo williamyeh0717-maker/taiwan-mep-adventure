@@ -18,6 +18,7 @@ import { CharacterCreate } from './components/CharacterCreate';
 import { CharacterModal } from './components/CharacterModal';
 import { EquipIcon } from './components/EquipIcon';
 import { FormationModal } from './components/FormationModal';
+import { LoginScreen } from './components/LoginScreen';
 import { MapView } from './components/MapView';
 import { QAvatar } from './components/QAvatar';
 import { SocialModal } from './components/SocialModal';
@@ -47,6 +48,7 @@ import {
   fetchRecentWorldChat,
   getCurrentCloudUser,
   sendWorldChat,
+  signOutCloud,
   subscribeAuthChanges,
   subscribeRealtimeMultiplayer,
   uploadCloudSave,
@@ -67,12 +69,16 @@ import {
 type ActiveModal = 'none' | 'character' | 'formation' | 'bag' | 'social';
 
 export function App() {
-  const [state, setState] = useState<GameState | null>(() => loadGameState());
+  const [cloudConfigRev, setCloudConfigRev] = useState(0);
+  const cloudEnabled = isSupabaseConfigured();
+
+  const [state, setState] = useState<GameState | null>(() => (cloudEnabled ? null : loadGameState()));
   const [activeModal, setActiveModal] = useState<ActiveModal>('none');
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [cloudUser, setCloudUser] = useState<CloudUser | null>(null);
+  const [authLoading, setAuthLoading] = useState<boolean>(() => cloudEnabled);
+  const [saveLoading, setSaveLoading] = useState<boolean>(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
-  const [cloudConfigRev, setCloudConfigRev] = useState(0);
   const [liveChatMessages, setLiveChatMessages] = useState<CloudChatMessage[]>([]);
   const [onlineCount, setOnlineCount] = useState(1);
   const syncTimerRef = useRef<number | null>(null);
@@ -94,42 +100,94 @@ export function App() {
     bagFullWarning: boolean;
   } | null>(null);
 
+  // 依帳號隔離儲存在本機快取，避免多帳號切換時互蓋存檔
   useEffect(() => {
-    if (state) {
+    if (!state) return;
+    if (cloudEnabled) {
+      if (cloudUser) {
+        saveGameState(state, cloudUser.id);
+      }
+    } else {
       saveGameState(state);
     }
-  }, [state]);
+  }, [state, cloudEnabled, cloudUser]);
 
-  // 雲端帳號登入狀態初始化與監聽
+  // 雲端帳號登入狀態初始化與監聽（必須先登入正確帳密才能進入遊戲）
   useEffect(() => {
-    if (!isSupabaseConfigured()) {
+    if (!cloudEnabled) {
       setCloudUser(null);
+      setAuthLoading(false);
+      setSaveLoading(false);
       return;
     }
     let mounted = true;
-    void getCurrentCloudUser().then(async (user) => {
+    setAuthLoading(true);
+    void getCurrentCloudUser()
+      .then((user) => {
+        if (!mounted) return;
+        setCloudUser(user);
+        setAuthLoading(false);
+      })
+      .catch(() => {
+        if (!mounted) return;
+        setCloudUser(null);
+        setAuthLoading(false);
+      });
+
+    const unsubscribe = subscribeAuthChanges((user) => {
       if (!mounted) return;
       setCloudUser(user);
-      if (user && !loadGameState()) {
-        const dl = await downloadCloudSave(user.id);
-        if (mounted && dl.saveData) {
-          setState(dl.saveData);
-          if (dl.updatedAt) setLastSyncedAt(dl.updatedAt);
-        }
+      if (!user) {
+        setState(null);
+        setActiveModal('none');
+        setActiveBattle(null);
+        setAuthModalOpen(false);
+        setLastSyncedAt(null);
       }
-    });
-    const unsubscribe = subscribeAuthChanges((user) => {
-      if (mounted) setCloudUser(user);
     });
     return () => {
       mounted = false;
       unsubscribe();
     };
-  }, [cloudConfigRev]);
+  }, [cloudEnabled, cloudConfigRev]);
+
+  // 登入成功後自動讀取該帳號專屬雲端存檔（若雲端無舊檔則進入建立角色）
+  useEffect(() => {
+    if (!cloudEnabled || !cloudUser) {
+      setSaveLoading(false);
+      return;
+    }
+    let active = true;
+    setSaveLoading(true);
+    void downloadCloudSave(cloudUser.id)
+      .then((dl) => {
+        if (!active) return;
+        if (dl.saveData) {
+          setState(dl.saveData);
+          saveGameState(dl.saveData, cloudUser.id);
+          if (dl.updatedAt) setLastSyncedAt(dl.updatedAt);
+        } else {
+          const cachedForUser = loadGameState(cloudUser.id);
+          if (cachedForUser) {
+            setState(cachedForUser);
+          } else {
+            setState(null);
+          }
+          setLastSyncedAt(null);
+        }
+      })
+      .finally(() => {
+        if (active) setSaveLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [cloudEnabled, cloudUser?.id, cloudConfigRev]);
 
   // 自動防抖雲端備份（登入後每次進度更新約 3.5 秒自動同步）
   useEffect(() => {
-    if (!cloudUser || !state || !isSupabaseConfigured()) return;
+    if (!cloudUser || !state || !cloudEnabled || saveLoading) return;
     if (syncTimerRef.current) {
       window.clearTimeout(syncTimerRef.current);
     }
@@ -145,19 +203,18 @@ export function App() {
         window.clearTimeout(syncTimerRef.current);
       }
     };
-  }, [cloudUser, state, cloudConfigRev]);
+  }, [cloudUser, state, cloudEnabled, saveLoading, cloudConfigRev]);
 
   // 即時多人聊天與線上人數訂閱（Supabase Realtime）
   const activeHeroName = state?.roster.find((u) => u.isHero)?.name ?? '水電職人';
   useEffect(() => {
-    if (!isSupabaseConfigured()) return;
+    if (!cloudEnabled || !cloudUser) return;
     let active = true;
     void fetchRecentWorldChat(60).then((rows) => {
       if (active) setLiveChatMessages(rows);
     });
-    const presenceKey = cloudUser?.id ?? `guest-${activeHeroName}`;
     const unsubscribe = subscribeRealtimeMultiplayer({
-      presenceKey,
+      presenceKey: cloudUser.id,
       heroName: activeHeroName,
       onNewChat: (msg) => {
         setLiveChatMessages((prev) => {
@@ -173,8 +230,53 @@ export function App() {
       active = false;
       unsubscribe();
     };
-  }, [cloudUser?.id, activeHeroName, cloudConfigRev]);
+  }, [cloudEnabled, cloudUser?.id, activeHeroName, cloudConfigRev]);
 
+  const handleFullLogout = async () => {
+    if (cloudUser && state) {
+      await uploadCloudSave(cloudUser.id, state);
+    }
+    await signOutCloud();
+    setCloudUser(null);
+    setState(null);
+    setActiveModal('none');
+    setActiveBattle(null);
+    setAuthModalOpen(false);
+    setLastSyncedAt(null);
+  };
+
+  // 1. 雲端驗證中畫面
+  if (cloudEnabled && authLoading) {
+    return (
+      <div className="h-[100dvh] w-full max-w-[100vw] overflow-hidden bg-slate-950 text-slate-100 flex items-center justify-center p-4">
+        <div className="text-center space-y-3">
+          <div className="w-10 h-10 mx-auto rounded-full border-4 border-amber-500/30 border-t-amber-400 animate-spin" />
+          <div className="text-sm font-black text-amber-300">正在連線《台灣水電冒險記》雲端伺服器⋯</div>
+        </div>
+      </div>
+    );
+  }
+
+  // 2. 強制登入閘道：每位玩家進入都必須先輸入正確帳密，或建立新帳號
+  if (cloudEnabled && !cloudUser) {
+    return <LoginScreen onLoginSuccess={(user) => setCloudUser(user)} />;
+  }
+
+  // 3. 登入後讀取雲端角色存檔中
+  if (cloudEnabled && cloudUser && saveLoading) {
+    return (
+      <div className="h-[100dvh] w-full max-w-[100vw] overflow-hidden bg-slate-950 text-slate-100 flex items-center justify-center p-4">
+        <div className="text-center space-y-3">
+          <div className="w-10 h-10 mx-auto rounded-full border-4 border-emerald-500/30 border-t-emerald-400 animate-spin" />
+          <div className="text-sm font-black text-emerald-300">
+            歡迎回來！正在讀取 {cloudUser.email} 的雲端存檔⋯
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 4. 新帳號首次建立角色畫面
   if (!state) {
     return (
       <>
@@ -182,8 +284,15 @@ export function App() {
           onComplete={(name, classId: ClassId, element: ElementId) => {
             const fresh = createNewGameState(name, classId, element);
             setState(fresh);
+            if (cloudUser && cloudEnabled) {
+              void uploadCloudSave(cloudUser.id, fresh).then((res) => {
+                if (res.ok && res.updatedAt) setLastSyncedAt(res.updatedAt);
+              });
+            }
           }}
-          onOpenCloudLogin={() => setAuthModalOpen(true)}
+          cloudUserEmail={cloudUser?.email}
+          onLogoutCloud={cloudUser ? () => void handleFullLogout() : undefined}
+          onOpenCloudLogin={!cloudEnabled ? () => setAuthModalOpen(true) : undefined}
         />
         {authModalOpen && (
           <AuthModal
@@ -199,6 +308,11 @@ export function App() {
             }}
             onSynced={(syncedAt) => setLastSyncedAt(syncedAt)}
             onConfigChanged={() => setCloudConfigRev((v) => v + 1)}
+            onLoggedOut={() => {
+              setCloudUser(null);
+              setState(null);
+              setAuthModalOpen(false);
+            }}
           />
         )}
       </>
@@ -713,8 +827,8 @@ export function App() {
   };
 
   const handleResetSave = () => {
-    if (window.confirm('確定要清除本機存檔並重新創角嗎？')) {
-      clearGameState();
+    if (window.confirm('確定要清除目前角色進度並重新創角嗎？')) {
+      clearGameState(cloudUser?.id);
       setState(null);
       setActiveModal('none');
       setActiveBattle(null);
@@ -1031,6 +1145,14 @@ export function App() {
           }}
           onSynced={(syncedAt) => setLastSyncedAt(syncedAt)}
           onConfigChanged={() => setCloudConfigRev((v) => v + 1)}
+          onLoggedOut={() => {
+            setCloudUser(null);
+            setState(null);
+            setActiveModal('none');
+            setActiveBattle(null);
+            setAuthModalOpen(false);
+            setLastSyncedAt(null);
+          }}
         />
       )}
 

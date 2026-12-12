@@ -339,9 +339,13 @@ export function migrateGameState(parsed: GameState | null | undefined): GameStat
   }
 }
 
-export function loadGameState(): GameState | null {
+function storageKeyForUser(userId?: string | null): string {
+  return userId ? `${STORAGE_KEY}_u_${userId}` : STORAGE_KEY;
+}
+
+export function loadGameState(userId?: string | null): GameState | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(storageKeyForUser(userId));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as GameState;
     return migrateGameState(parsed);
@@ -350,17 +354,17 @@ export function loadGameState(): GameState | null {
   }
 }
 
-export function saveGameState(state: GameState): void {
+export function saveGameState(state: GameState, userId?: string | null): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(storageKeyForUser(userId), JSON.stringify(state));
   } catch {
     // ignore quota errors
   }
 }
 
-export function clearGameState(): void {
+export function clearGameState(userId?: string | null): void {
   try {
-    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(storageKeyForUser(userId));
   } catch {
     // ignore
   }

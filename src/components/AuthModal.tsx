@@ -37,6 +37,7 @@ interface AuthModalProps {
   onLoadCloudState: (nextState: GameState, syncedAt?: string) => void;
   onSynced: (syncedAt: string) => void;
   onConfigChanged: () => void;
+  onLoggedOut?: () => void;
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
@@ -48,6 +49,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onLoadCloudState,
   onSynced,
   onConfigChanged,
+  onLoggedOut,
 }) => {
   const cfg = getSupabaseConfig();
   const [mode, setMode] = useState<'login' | 'signup'>('login');
@@ -173,8 +175,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const handleLogout = async () => {
     setBusy(true);
     try {
+      // 登出前先自動幫目前玩家做最後一次雲端存檔，避免遺失剛打完的進度
+      if (cloudUser && currentState) {
+        await uploadCloudSave(cloudUser.id, currentState);
+      }
       await signOutCloud();
-      setFeedback({ type: 'ok', text: '已登出雲端帳號（本機存檔仍完整保留）。' });
+      if (onLoggedOut) {
+        onLoggedOut();
+      } else {
+        setFeedback({ type: 'ok', text: '已登出雲端帳號。' });
+      }
     } finally {
       setBusy(false);
     }
@@ -247,7 +257,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <div className="space-y-3">
               <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-emerald-300">🟢 已登入雲端職人帳號</span>
+                  <span className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+                    <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
+                    已登入雲端職人帳號
+                  </span>
                   <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-200 font-bold">
                     自動同步開啟中
                   </span>
@@ -363,33 +376,29 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
           )}
 
-          {/* Supabase Connection Setup Section */}
-          <div className="border-t border-slate-800 pt-3 space-y-2.5">
-            <button
-              type="button"
-              onClick={() => setShowQuickConfig((v) => !v)}
-              className="w-full flex items-center justify-between text-xs font-bold text-slate-300 hover:text-amber-300 cursor-pointer"
-            >
-              <span className="flex items-center gap-1.5">
-                <Settings2 className="w-4 h-4 text-sky-400" />
-                {isConnected ? '檢視／修改 Supabase 雲端連線設定' : '⚙️ 步驟：填入你的免費 Supabase 雲端金鑰'}
-              </span>
-              <span className="text-[11px] text-slate-500">{showQuickConfig ? '收合' : '展開'}</span>
-            </button>
+          {/* Supabase Connection Setup Section（正式站由環境變數提供時自動隱藏，不干擾一般玩家） */}
+          {cfg.source !== 'env' && (
+            <div className="border-t border-slate-800 pt-3 space-y-2.5">
+              <button
+                type="button"
+                onClick={() => setShowQuickConfig((v) => !v)}
+                className="w-full flex items-center justify-between text-xs font-bold text-slate-300 hover:text-amber-300 cursor-pointer"
+              >
+                <span className="flex items-center gap-1.5">
+                  <Settings2 className="w-4 h-4 text-sky-400" />
+                  {isConnected ? '檢視／修改本機自訂 Supabase 連線' : '⚙️ 步驟：填入你的免費 Supabase 雲端金鑰'}
+                </span>
+                <span className="text-[11px] text-slate-500">{showQuickConfig ? '收合' : '展開'}</span>
+              </button>
 
-            {showQuickConfig && (
-              <div className="p-3.5 rounded-xl bg-slate-950/90 border border-slate-800 space-y-3 text-xs">
-                <p className="text-slate-300 leading-relaxed">
-                  只要在免費的 <strong>Supabase</strong> 建立專案並執行{' '}
-                  <code className="px-1.5 py-0.5 rounded bg-slate-800 text-amber-300">supabase/schema.sql</code>
-                  ，再貼上專案的 <strong>Project URL</strong> 與 <strong>Anon Public Key</strong>，立刻切換成真實多人線上版！
-                </p>
+              {showQuickConfig && (
+                <div className="p-3.5 rounded-xl bg-slate-950/90 border border-slate-800 space-y-3 text-xs">
+                  <p className="text-slate-300 leading-relaxed">
+                    只要在免費的 <strong>Supabase</strong> 建立專案並執行{' '}
+                    <code className="px-1.5 py-0.5 rounded bg-slate-800 text-amber-300">supabase/schema.sql</code>
+                    ，再貼上專案的 <strong>Project URL</strong> 與 <strong>Anon Public Key</strong>，立刻切換成真實多人線上版！
+                  </p>
 
-                {cfg.source === 'env' ? (
-                  <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 text-[11px]">
-                    ✅ 目前由系統環境變數（<code className="text-amber-300">VITE_SUPABASE_URL</code>）自動提供連線，全站所有玩家打開網址都會自動連入同一個正式伺服器！
-                  </div>
-                ) : (
                   <form onSubmit={handleSaveConfig} className="space-y-2.5">
                     <div>
                       <label className="block text-[11px] font-bold text-slate-400 mb-1">
@@ -413,7 +422,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         required
                         value={cfgKey}
                         onChange={(e) => setCfgKey(e.target.value)}
-                        placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                        placeholder="sb_publishable_... 或 eyJhbGci..."
                         className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:border-sky-400 focus:outline-none"
                       />
                     </div>
@@ -435,10 +444,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       )}
                     </div>
                   </form>
-                )}
-              </div>
-            )}
-          </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

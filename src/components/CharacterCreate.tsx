@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Sparkles, MapPin, Shield, Zap, Flame, Heart, Cloud } from 'lucide-react';
+import { Sparkles, MapPin, Shield, Zap, Flame, Heart, Cloud, LogOut } from 'lucide-react';
 import { CLASS_LIST } from '../data/classes';
 import { ELEMENTS, randomElement } from '../data/elements';
 import { ClassId, ElementId } from '../types/game';
@@ -8,9 +8,16 @@ import { QAvatar } from './QAvatar';
 interface CharacterCreateProps {
   onComplete: (name: string, classId: ClassId, element: ElementId) => void;
   onOpenCloudLogin?: () => void;
+  cloudUserEmail?: string;
+  onLogoutCloud?: () => void;
 }
 
-export const CharacterCreate: React.FC<CharacterCreateProps> = ({ onComplete, onOpenCloudLogin }) => {
+export const CharacterCreate: React.FC<CharacterCreateProps> = ({
+  onComplete,
+  onOpenCloudLogin,
+  cloudUserEmail,
+  onLogoutCloud,
+}) => {
   const [name, setName] = useState('阿明師傅');
   const [selectedClass, setSelectedClass] = useState<ClassId>('engineer');
   const [rolledElement, setRolledElement] = useState<ElementId | null>(null);
@@ -40,16 +47,34 @@ export const CharacterCreate: React.FC<CharacterCreateProps> = ({ onComplete, on
           <p className="text-slate-300 text-xs sm:text-sm mt-1">
             從台中建案工地出發，排兵布陣討伐「業主」解鎖必殺技，一路直衝 Lv.999！
           </p>
-          {onOpenCloudLogin && (
-            <div className="mt-3">
-              <button
-                type="button"
-                onClick={onOpenCloudLogin}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-sky-400/40 text-sky-300 text-xs font-bold cursor-pointer transition"
-              >
-                <Cloud className="w-3.5 h-3.5" /> 已有雲端帳號？點此登入讀取舊存檔
-              </button>
+          {cloudUserEmail ? (
+            <div className="mt-3 inline-flex flex-wrap items-center justify-center gap-2 px-3 py-1.5 rounded-xl bg-slate-950/80 border border-emerald-500/35 text-xs">
+              <span className="inline-flex items-center gap-1.5 text-emerald-300 font-bold">
+                <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399]" />
+                已登入：{cloudUserEmail}
+              </span>
+              {onLogoutCloud && (
+                <button
+                  type="button"
+                  onClick={onLogoutCloud}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-slate-300 hover:text-rose-200 font-bold cursor-pointer"
+                >
+                  <LogOut className="w-3 h-3" /> 切換帳號
+                </button>
+              )}
             </div>
+          ) : (
+            onOpenCloudLogin && (
+              <div className="mt-3">
+                <button
+                  type="button"
+                  onClick={onOpenCloudLogin}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-sky-400/40 text-sky-300 text-xs font-bold cursor-pointer transition"
+                >
+                  <Cloud className="w-3.5 h-3.5" /> 已有雲端帳號？點此登入讀取舊存檔
+                </button>
+              </div>
+            )
           )}
         </div>
 

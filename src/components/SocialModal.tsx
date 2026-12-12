@@ -380,10 +380,18 @@ export const SocialModal: React.FC<SocialModalProps> = ({
                     全台灣世界頻
                   </button>
                 </div>
-                <span className="text-[11px] text-slate-400">
-                  {cloudConfigured
-                    ? `🟢 Supabase 即時頻道（線上 ${onlineCount} 人）`
-                    : '🟡 本機預覽頻道（設定 Supabase 後即同步全服 100 人）'}
+                <span className="text-[11px] text-slate-400 flex items-center gap-1.5">
+                  {cloudConfigured ? (
+                    <>
+                      <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399]" />
+                      Supabase 即時頻道（線上 {onlineCount} 人）
+                    </>
+                  ) : (
+                    <>
+                      <span className="inline-block w-2 h-2 rounded-full bg-amber-400" />
+                      本機預覽頻道（設定 Supabase 後即同步全服 100 人）
+                    </>
+                  )}
                 </span>
               </div>
 
@@ -448,10 +456,18 @@ export const SocialModal: React.FC<SocialModalProps> = ({
           {tab === 'rank' && (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2 mb-1">
-                <div className="text-xs text-slate-400">
-                  {leaderboardLive
-                    ? `🟢 即時全服戰力榜（目前共 ${displayedLeaderboard.length} 位雲端玩家上榜）`
-                    : '🟡 本機預覽榜（接上 Supabase 並登入同步後，即顯示真實全服 100 人戰力排行）'}
+                <div className="text-xs text-slate-400 flex items-center gap-1.5">
+                  {leaderboardLive ? (
+                    <>
+                      <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399] shrink-0" />
+                      <span>即時全服戰力榜（目前共 {displayedLeaderboard.length} 位雲端玩家上榜）</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="inline-block w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+                      <span>本機預覽榜（接上 Supabase 並登入同步後，即顯示真實全服 100 人戰力排行）</span>
+                    </>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -538,10 +554,18 @@ export const SocialModal: React.FC<SocialModalProps> = ({
                 </div>
               </div>
 
-              <div className="text-[11px] text-slate-400 px-1">
-                {sitesLive
-                  ? '🟢 雲端即時多人案場搶奪戰！擊敗駐守玩家即可接管案場每小時領銀幣，並享有 10 分鐘開工護盾。'
-                  : '🟡 本機演練模式（已可搶奪 8 大案場領真實銀幣！接上 Supabase 後即變全服 100 人即時互搶）。'}
+              <div className="text-[11px] text-slate-400 px-1 flex items-center gap-1.5">
+                {sitesLive ? (
+                  <>
+                    <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399] shrink-0" />
+                    <span>雲端即時多人案場搶奪戰！擊敗駐守玩家即可接管案場每小時領銀幣，並享有 10 分鐘開工護盾。</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="inline-block w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+                    <span>本機演練模式（已可搶奪 8 大案場領真實銀幣！接上 Supabase 後即變全服 100 人即時互搶）。</span>
+                  </>
+                )}
               </div>
 
               {plunderBanner && (
