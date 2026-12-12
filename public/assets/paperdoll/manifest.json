@@ -1,0 +1,26 @@
+{
+  "driver": [
+    "body_default.png",
+    "feet_default.png",
+    "gloves_default.png",
+    "head_default.png"
+  ],
+  "engineer": [
+    "body_default.png",
+    "feet_default.png",
+    "gloves_default.png",
+    "head_default.png"
+  ],
+  "sales": [
+    "body_default.png",
+    "feet_default.png",
+    "gloves_default.png",
+    "head_default.png"
+  ],
+  "assistant": [
+    "body_default.png",
+    "feet_default.png",
+    "gloves_default.png",
+    "head_default.png"
+  ]
+}
