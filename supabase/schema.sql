@@ -193,3 +193,16 @@ end $$;
 insert into public.world_chat (sender_name, class_id, channel, message)
 select '系統總管', 'assistant', 'system', '🎉 歡迎來到《台灣水電冒險記 v0.2 雲端正式服》！帳號登入支援跨裝置自動存檔，全服 100 人即時聊天與水電案場搶奪戰正式開打！'
 where not exists (select 1 from public.world_chat limit 1);
+
+-- 8. 明確授予 anon 與 authenticated 必要資料表權限（相容新版 Supabase 預設嚴格權限）
+grant usage on schema public to anon, authenticated;
+grant select, insert, update on public.player_profiles to authenticated;
+grant select on public.leaderboard_top100 to anon, authenticated;
+grant select on public.world_chat to anon, authenticated;
+grant insert on public.world_chat to authenticated;
+grant select on public.site_occupations to anon, authenticated;
+grant update on public.site_occupations to authenticated;
+grant select on public.plunder_logs to anon, authenticated;
+grant insert on public.plunder_logs to authenticated;
+grant usage, select on all sequences in schema public to anon, authenticated;
+
